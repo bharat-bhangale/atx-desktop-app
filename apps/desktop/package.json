@@ -1,0 +1,25 @@
+{
+  "name": "@atx/desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ATX — AI-Powered API Testing Tool (Desktop Edition)",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "package": "npm run build && electron-builder --config electron-builder.json",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0",
+    "typescript": "~5.7.0",
+    "vite": "^6.0.0",
+    "vite-plugin-electron": "^0.29.0",
+    "vite-plugin-electron-renderer": "^0.14.6"
+  }
+}

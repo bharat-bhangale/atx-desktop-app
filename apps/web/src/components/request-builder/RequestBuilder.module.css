@@ -1,0 +1,84 @@
+.builder {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-4);
+  gap: var(--space-4);
+}
+
+.requestSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.urlSection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.saveButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 42px;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+  position: relative;
+}
+
+.saveButton:hover {
+  background: var(--color-primary-subtle);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.dirtyDot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-warning);
+}
+
+.panelSection {
+  /* Request panel container */
+}
+
+.responseSection {
+  /* Response viewer container */
+}
+
+/* Large screens: side-by-side layout */
+@media (min-width: 1400px) {
+  .workspace {
+    flex-direction: row;
+  }
+
+  .requestSection {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .responseSection {
+    flex: 1;
+    min-width: 0;
+  }
+}
