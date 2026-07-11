@@ -3,7 +3,6 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env';
-import { isDesktopMode } from './config/runtime';
 import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
@@ -11,12 +10,24 @@ const app = express();
 // ===== Security =====
 app.use(helmet());
 
+import { isDesktopMode } from './config/runtime';
+
 // ===== CORS =====
-// Desktop mode: accept any origin — the API only binds to 127.0.0.1 and
-// file:// renderer pages send a null Origin header that strict CORS would block.
-// Web mode: restrict to the configured frontend URL.
+// Desktop mode: the renderer loads from file:// (origin: null) or localhost:5173 (dev)
+// Web mode: only the configured FRONTEND_URL is allowed
+const corsOrigin = isDesktopMode
+  ? (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      // Allow requests with no origin (file://) or from localhost (dev)
+      if (!origin || origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1')) {
+        callback(null, true);
+      } else {
+        callback(new Error('Not allowed by CORS'));
+      }
+    }
+  : env.FRONTEND_URL;
+
 app.use(cors({
-  origin: isDesktopMode ? true : env.FRONTEND_URL,
+  origin: corsOrigin,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
@@ -61,6 +72,12 @@ import secretsRouter from './modules/secrets/secrets.routes';
 import backupsRouter from './modules/backups/backups.routes';
 import certificatesRouter from './modules/certificates/certificates.routes';
 import codeGenRouter from './modules/code-gen/code-gen.routes';
+import discoveryRouter from './modules/api-discovery/api-discovery.routes';
+import mockServerRouter from './modules/mock-server/mock-server.routes';
+import anomalyRouter from './modules/anomaly-detection/anomaly-detection.routes';
+import diffRouter from './modules/api-diff/api-diff.routes';
+import securityRouter from './modules/security-scanner/security-scanner.routes';
+import fuzzRouter from './modules/fuzz-testing/fuzz-testing.routes';
 
 app.use('/api', executorRoutes);
 app.use('/api/auth', authRoutes);
@@ -82,6 +99,12 @@ app.use('/api/secrets', secretsRouter);
 app.use('/api/backups', backupsRouter);
 app.use('/api/certificates', certificatesRouter);
 app.use('/api/code-gen', codeGenRouter);
+app.use('/api/discovery', discoveryRouter);
+app.use('/api/mock-server', mockServerRouter);
+app.use('/api/anomalies', anomalyRouter);
+app.use('/api/diff', diffRouter);
+app.use('/api/security', securityRouter);
+app.use('/api/fuzz', fuzzRouter);
 
 // ===== 404 Handler =====
 app.use((_req, res) => {

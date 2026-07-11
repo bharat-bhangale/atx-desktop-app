@@ -105,6 +105,16 @@ interface RequestStore {
   setResponse: (tabId: string, response: ExecutionResponse) => void;
   setLoading: (tabId: string, loading: boolean) => void;
 
+  // AI Population
+  populateFromAI: (config: {
+    method: HttpMethod;
+    url: string;
+    headers: KeyValuePair[];
+    params: KeyValuePair[];
+    body: RequestBodyConfig;
+    auth?: AuthConfig;
+  }) => void;
+
   // Save/Load
   loadSavedRequest: (saved: {
     _id: string;
@@ -257,6 +267,22 @@ export const useRequestStore = create<RequestStore>((set) => {
       }));
     },
 
+    populateFromAI: (config) => {
+      set((state) => {
+        const currentTab = state.tabs.find((t) => t.id === state.activeTabId);
+        return {
+          tabs: updateTab(state.tabs, state.activeTabId, {
+            method: config.method,
+            url: config.url,
+            headers: config.headers,
+            params: config.params,
+            body: config.body,
+            auth: config.auth || currentTab?.auth || { type: 'none' },
+          }),
+        };
+      });
+    },
+
     loadSavedRequest: (saved) => {
       set((state) => {
         // Check if this saved request is already open in a tab
@@ -300,8 +326,8 @@ export const useRequestStore = create<RequestStore>((set) => {
     },
 
     markSaved: (tabId, savedRequestId, savedCollectionId) => {
-      set((state: RequestStore) => ({
-        tabs: state.tabs.map((t: RequestTab) =>
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
           t.id === tabId
             ? { ...t, isDirty: false, savedRequestId, savedCollectionId }
             : t,

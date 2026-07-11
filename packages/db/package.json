@@ -4,9 +4,14 @@
   "private": true,
   "description": "ATX Desktop — SQLite/Drizzle data layer",
   "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "require": "./dist/index.js",
+      "types": "./src/index.ts"
+    }
+  },
   "scripts": {
-    "build": "tsc",
     "type-check": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"

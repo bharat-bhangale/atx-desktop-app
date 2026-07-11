@@ -17,6 +17,10 @@ import {
   REQUEST_MENU_ITEMS,
   type ContextMenuAction,
 } from './ContextMenu';
+import { PerformanceProfiler } from '@/components/ai/PerformanceProfiler';
+import { APIDiffPanel } from '@/components/api-diff/APIDiffPanel';
+import { SecurityScanner } from '@/components/security/SecurityScanner';
+import { HealthScore } from '@/components/dashboard/HealthScore';
 import styles from './CollectionTree.module.css';
 
 const METHOD_COLORS: Record<string, string> = {
@@ -49,6 +53,10 @@ export const CollectionTree = () => {
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [profilerTarget, setProfilerTarget] = useState<{ id: string; name: string } | null>(null);
+  const [diffTarget, setDiffTarget] = useState<{ id: string; name: string } | null>(null);
+  const [securityTarget, setSecurityTarget] = useState<{ id: string; name: string } | null>(null);
+  const [healthTarget, setHealthTarget] = useState<{ id: string; name: string } | null>(null);
 
   // Find the active tab's savedRequestId for highlighting
   const activeTab = tabs.find((t) => t.id === activeTabId);
@@ -188,6 +196,34 @@ export const CollectionTree = () => {
             }
           }
           break;
+
+        case 'profile':
+          if (type === 'collection') {
+            const col = collections.find((c) => c._id === targetId);
+            if (col) setProfilerTarget({ id: targetId, name: col.name });
+          }
+          break;
+
+        case 'diff':
+          if (type === 'collection') {
+            const col = collections.find((c) => c._id === targetId);
+            if (col) setDiffTarget({ id: targetId, name: col.name });
+          }
+          break;
+
+        case 'security':
+          if (type === 'collection') {
+            const col = collections.find((c) => c._id === targetId);
+            if (col) setSecurityTarget({ id: targetId, name: col.name });
+          }
+          break;
+
+        case 'health':
+          if (type === 'collection') {
+            const col = collections.find((c) => c._id === targetId);
+            if (col) setHealthTarget({ id: targetId, name: col.name });
+          }
+          break;
       }
     },
     [contextMenu, collections, deleteCollection, addFolder, fetchCollections],
@@ -213,6 +249,7 @@ export const CollectionTree = () => {
   );
 
   return (
+    <>
     <div className={styles.tree}>
       {collections.map((collection) => {
         const isExpanded = expandedIds.has(collection._id);
@@ -343,6 +380,47 @@ export const CollectionTree = () => {
         />
       )}
     </div>
+
+    {/* Performance Profiler Panel */}
+    {profilerTarget && (
+      <PerformanceProfiler
+        isOpen
+        collectionId={profilerTarget.id}
+        collectionName={profilerTarget.name}
+        onClose={() => setProfilerTarget(null)}
+      />
+    )}
+
+    {/* API Diff Panel */}
+    {diffTarget && (
+      <APIDiffPanel
+        isOpen
+        collectionId={diffTarget.id}
+        collectionName={diffTarget.name}
+        onClose={() => setDiffTarget(null)}
+      />
+    )}
+
+    {/* Security Scanner Panel */}
+    {securityTarget && (
+      <SecurityScanner
+        isOpen
+        collectionId={securityTarget.id}
+        collectionName={securityTarget.name}
+        onClose={() => setSecurityTarget(null)}
+      />
+    )}
+
+    {/* Health Score Panel */}
+    {healthTarget && (
+      <HealthScore
+        isOpen
+        collectionId={healthTarget.id}
+        collectionName={healthTarget.name}
+        onClose={() => setHealthTarget(null)}
+      />
+    )}
+    </>
   );
 };
 

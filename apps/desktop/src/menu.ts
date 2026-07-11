@@ -1,34 +1,44 @@
 /**
- * Native Application Menu.
+ * Native application menu builder.
  *
- * Provides a proper native menu bar for macOS, Windows, and Linux.
- * Menu item activations are forwarded to the renderer via IPC so that
- * useDesktopMenuCommands() can handle them.
- *
- * Command keys must match the switch cases in:
- *   apps/web/src/hooks/useDesktopMenuCommands.ts
+ * Menu commands are forwarded to the renderer via ipcMain.emit on the
+ * IPC.MENU_COMMAND channel, which the preload exposes as window.atxDesktop.onMenuCommand.
  */
 
-import { Menu, shell, app, type BrowserWindow } from 'electron';
-import { IPC_MENU_COMMAND } from './shared/ipc-channels';
+import { app, Menu, BrowserWindow, shell } from 'electron';
+import { IPC } from '../shared/ipc-schemas';
+import type { MenuCommand } from '../shared/ipc-schemas';
 
-function sendMenuCommand(win: BrowserWindow | null, command: string): void {
+/**
+ * Sends a menu command to the focused BrowserWindow's renderer.
+ */
+function sendMenuCommand(command: MenuCommand): void {
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
   if (win && !win.isDestroyed()) {
-    win.webContents.send(IPC_MENU_COMMAND, command);
+    win.webContents.send(IPC.MENU_COMMAND, command);
   }
 }
 
-export function buildApplicationMenu(getWindow: () => BrowserWindow | null): void {
+/**
+ * Builds and sets the native application menu.
+ * Call once after app.whenReady().
+ */
+export function buildMenu(): void {
   const isMac = process.platform === 'darwin';
 
   const template: Electron.MenuItemConstructorOptions[] = [
-    // ===== macOS App Menu =====
+    // macOS app menu
     ...(isMac
       ? [
           {
             label: app.name,
             submenu: [
               { role: 'about' as const },
+              { type: 'separator' as const },
+              {
+                label: 'Check for Updates…',
+                click: () => sendMenuCommand('CHECK_FOR_UPDATES'),
+              },
               { type: 'separator' as const },
               { role: 'services' as const },
               { type: 'separator' as const },
@@ -38,7 +48,7 @@ export function buildApplicationMenu(getWindow: () => BrowserWindow | null): voi
               { type: 'separator' as const },
               { role: 'quit' as const },
             ],
-          },
+          } satisfies Electron.MenuItemConstructorOptions,
         ]
       : []),
 
@@ -48,19 +58,25 @@ export function buildApplicationMenu(getWindow: () => BrowserWindow | null): voi
       submenu: [
         {
           label: 'New Request',
-          accelerator: 'CmdOrCtrl+N',
-          click: () => sendMenuCommand(getWindow(), 'NEW_REQUEST'),
+          accelerator: 'CmdOrCtrl+T',
+          click: () => sendMenuCommand('NEW_REQUEST'),
         },
         {
           label: 'New Collection',
           accelerator: 'CmdOrCtrl+Shift+N',
-          click: () => sendMenuCommand(getWindow(), 'NEW_COLLECTION'),
+          click: () => sendMenuCommand('NEW_COLLECTION'),
         },
         { type: 'separator' },
         {
-          label: 'Import…',
+          label: 'Import from Postman…',
           accelerator: 'CmdOrCtrl+I',
-          click: () => sendMenuCommand(getWindow(), 'IMPORT_POSTMAN'),
+          click: () => sendMenuCommand('IMPORT_POSTMAN'),
+        },
+        { type: 'separator' },
+        {
+          label: 'Settings',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => sendMenuCommand('OPEN_SETTINGS'),
         },
         { type: 'separator' },
         isMac ? { role: 'close' as const } : { role: 'quit' as const },
@@ -88,23 +104,24 @@ export function buildApplicationMenu(getWindow: () => BrowserWindow | null): voi
         {
           label: 'Toggle AI Assistant',
           accelerator: 'CmdOrCtrl+Shift+A',
-          click: () => sendMenuCommand(getWindow(), 'TOGGLE_AI'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Settings',
-          accelerator: 'CmdOrCtrl+,',
-          click: () => sendMenuCommand(getWindow(), 'OPEN_SETTINGS'),
+          click: () => sendMenuCommand('TOGGLE_AI'),
         },
         { type: 'separator' },
         { role: 'reload' as const },
         { role: 'forceReload' as const },
-        { role: 'toggleDevTools' as const },
-        { type: 'separator' as const },
+        {
+          label: 'Toggle Developer Tools',
+          accelerator: isMac ? 'Alt+Command+I' : 'Ctrl+Shift+I',
+          click: () => {
+            const win = BrowserWindow.getFocusedWindow();
+            if (win) win.webContents.toggleDevTools();
+          },
+        },
+        { type: 'separator' },
         { role: 'resetZoom' as const },
         { role: 'zoomIn' as const },
         { role: 'zoomOut' as const },
-        { type: 'separator' as const },
+        { type: 'separator' },
         { role: 'togglefullscreen' as const },
       ],
     },
@@ -128,25 +145,46 @@ export function buildApplicationMenu(getWindow: () => BrowserWindow | null): voi
 
     // ===== Help =====
     {
-      role: 'help' as const,
+      role: 'help',
       submenu: [
         {
-          label: 'Documentation',
+          label: 'ATX Documentation',
           click: async () => {
-            await shell.openExternal('https://github.com/your-repo/atx');
+            await shell.openExternal('https://github.com/bharatbhangale/atx');
           },
         },
         {
-          label: 'Report Issue',
+          label: 'Report an Issue',
           click: async () => {
-            await shell.openExternal('https://github.com/your-repo/atx/issues');
+            await shell.openExternal('https://github.com/bharatbhangale/atx/issues');
           },
         },
-        { type: 'separator' as const },
-        {
-          label: `ATX v${app.getVersion()}`,
-          enabled: false,
-        },
+        { type: 'separator' },
+        ...(!isMac
+          ? [
+              {
+                label: 'Check for Updates…',
+                click: () => sendMenuCommand('CHECK_FOR_UPDATES'),
+              },
+              { type: 'separator' as const },
+              {
+                label: `About ${app.name}`,
+                click: () => {
+                  // Native about dialog for Windows/Linux
+                  const win = BrowserWindow.getFocusedWindow();
+                  if (win) {
+                    const { dialog } = require('electron');
+                    void dialog.showMessageBox(win, {
+                      type: 'info',
+                      title: `About ${app.name}`,
+                      message: `${app.name} v${app.getVersion()}`,
+                      detail: `AI-Powered API Testing Tool\n\nElectron: ${process.versions['electron'] ?? ''}\nNode: ${process.versions['node'] ?? ''}\nChrome: ${process.versions['chrome'] ?? ''}`,
+                    });
+                  }
+                },
+              },
+            ]
+          : []),
       ],
     },
   ];

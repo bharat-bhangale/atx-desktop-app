@@ -11,17 +11,14 @@ export default defineConfig({
       '@utils': path.resolve(__dirname, '../../packages/utils/src'),
     },
   },
-  // base: './' is required for Electron packaged builds.
-  // When loaded via file://, all asset URLs must be relative.
-  // In development (Vite dev server) this has no negative effect.
-  base: './',
   server: {
     port: 5173,
-    strictPort: true, // Always use 5173 — Electron connects to this fixed address
-    open: false,      // Don't open browser; Electron window is the renderer
+    open: false, // Electron opens the URL itself in desktop mode
   },
   build: {
     outDir: 'dist',
     sourcemap: true,
+    // Use relative paths so assets work with Electron's file:// protocol
+    base: './',
   },
 });

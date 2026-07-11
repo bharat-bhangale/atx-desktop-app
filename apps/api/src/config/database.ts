@@ -11,15 +11,15 @@ import { openDatabase, runMigrations } from '@atx/db';
  */
 export async function connectDatabase(): Promise<void> {
   if (isDesktopMode) {
-    try {
-      const dbPath = process.env.ATX_DB_PATH || path.join(process.cwd(), 'atx-desktop.db');
-      openDatabase(dbPath);
-      runMigrations();
-      console.log(`✅ Initialized SQLite database at ${dbPath}`);
-    } catch (error) {
-      console.error('❌ Failed to initialize SQLite database:', error);
-      process.exit(1);
-    }
+    // In desktop mode we are running inside the Electron main process.
+    // Calling process.exit(1) here would destroy the BrowserWindow before IPC
+    // can send an error message, causing "Object has been destroyed" crashes.
+    // Instead, throw so startServer() rejects and Electron's startApiServer()
+    // catches it and shows a native error dialog.
+    const dbPath = process.env['ATX_DB_PATH'] ?? path.join(process.cwd(), 'atx-desktop.db');
+    openDatabase(dbPath);
+    runMigrations();
+    console.log(`✅ Initialized SQLite database at ${dbPath}`);
     return;
   }
 

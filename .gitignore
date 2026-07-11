@@ -4,21 +4,11 @@ node_modules/
 # Build outputs
 dist/
 .vite/
-out/
 
-# Environment variables — never commit secrets
+# Environment variables
 .env
 .env.local
 .env.*.local
-apps/**/.env
-apps/**/.env.local
-apps/**/.env.*.local
-packages/**/.env
-
-# SQLite database files
-*.db
-*.db-shm
-*.db-wal
 
 # IDE / Editor
 .vscode/
@@ -29,20 +19,16 @@ packages/**/.env
 # OS files
 .DS_Store
 Thumbs.db
-desktop.ini
 
 # Logs
 *.log
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
 
 # Testing
 coverage/
 
-# Turborepo
+# Turborepo (optional)
 .turbo/
 
-# Electron build outputs
+# Electron
 release/
-dist-electron/

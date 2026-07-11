@@ -16,6 +16,14 @@ import { ResponseViewer } from '@/components/response-viewer/ResponseViewer';
 import { TestResultsPanel } from '@/components/test-runner/TestResultsPanel';
 import { useAutoTest } from '@/hooks/useAutoTest';
 import { generateCurl } from '@/utils/curl-generator';
+import { NLRequestBar } from '@/components/ai/NLRequestBar';
+import { NLRequestPreview } from '@/components/ai/NLRequestPreview';
+import { useNLRequest } from '@/hooks/useNLRequest';
+import { TestBuilderChat } from '@/components/ai/TestBuilderChat';
+import { RequestOptimizer } from '@/components/ai/RequestOptimizer';
+import { useRequestOptimizer } from '@/hooks/useRequestOptimizer';
+import { FuzzTestRunner } from '@/components/fuzz/FuzzTestRunner';
+import { useAnomalyStore } from '@/stores/anomalyStore';
 import styles from './RequestBuilder.module.css';
 
 /**
@@ -25,6 +33,8 @@ import styles from './RequestBuilder.module.css';
 export const RequestBuilder = () => {
   // Hook: watches for new responses and triggers AI auto-testing
   useAutoTest();
+  const nlRequest = useNLRequest();
+  const optimizer = useRequestOptimizer();
 
   const {
     tabs,
@@ -43,6 +53,7 @@ export const RequestBuilder = () => {
   const { fetchCollections } = useCollectionStore();
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [showCodeGenModal, setShowCodeGenModal] = useState(false);
+  const [showFuzzPanel, setShowFuzzPanel] = useState(false);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
@@ -70,6 +81,20 @@ export const RequestBuilder = () => {
         environmentId: useEnvironmentStore.getState().activeEnvironmentId,
       });
       setResponse(activeTab.id, result);
+
+      // Anomaly detection — fire-and-forget (non-blocking)
+      if (result.success && result.response.status > 0) {
+        useAnomalyStore.getState().analyzeResponse({
+          method: activeTab.method,
+          url: requestUrl,
+          status: result.response.status,
+          responseTimeMs: result.response.timing.total,
+          responseSizeBytes: result.response.size,
+          responseBody: result.response.body,
+        });
+      } else {
+        useAnomalyStore.getState().reset();
+      }
 
       // Auto-run test script if one exists (non-blocking)
       const testScript = useTestRunnerStore.getState().getScript(activeTab.id);
@@ -158,10 +183,14 @@ export const RequestBuilder = () => {
         e.preventDefault();
         handleCopyCurl();
       }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'A') {
+        e.preventDefault();
+        nlRequest.toggleExpanded();
+      }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [handleSave, handleCopyCurl]);
+  }, [handleSave, handleCopyCurl, nlRequest]);
 
   if (!activeTab) return null;
 
@@ -173,6 +202,12 @@ export const RequestBuilder = () => {
       {/* Request section */}
       <div className={styles.workspace}>
         <div className={styles.requestSection}>
+          <NLRequestBar
+            isExpanded={nlRequest.isExpanded}
+            isGenerating={nlRequest.isGenerating}
+            onToggle={nlRequest.toggleExpanded}
+            onGenerate={nlRequest.generate}
+          />
           {/* URL Bar with Save button */}
           <div className={styles.urlSection}>
             <UrlBar
@@ -182,6 +217,11 @@ export const RequestBuilder = () => {
               onMethodChange={updateMethod}
               onUrlChange={updateUrl}
               onSend={handleSend}
+              canOptimize={optimizer.canAnalyze}
+              isOptimizing={optimizer.isAnalyzing}
+              optimizerCount={optimizer.count}
+              optimizerSeverity={optimizer.maxSeverity}
+              onOptimize={optimizer.trigger}
             />
             <button
               className={styles.saveButton}
@@ -208,6 +248,14 @@ export const RequestBuilder = () => {
             >
               <span>{'</>'}</span>
             </button>
+            <button
+              className={styles.saveButton}
+              onClick={() => setShowFuzzPanel(true)}
+              title="Fuzz Test this request"
+              type="button"
+            >
+              <span>⚡</span>
+            </button>
           </div>
 
           {/* Request Panel (Params, Headers, Body, Auth, Tests) */}
@@ -217,6 +265,8 @@ export const RequestBuilder = () => {
               headers={activeTab.headers}
               body={activeTab.body}
               auth={activeTab.auth}
+              method={activeTab.method}
+              url={activeTab.url}
               onParamsChange={updateParams}
               onHeadersChange={updateHeaders}
               onBodyChange={updateBody}
@@ -254,6 +304,36 @@ export const RequestBuilder = () => {
           onClose={() => setShowCodeGenModal(false)} 
         />
       )}
+
+      {/* AI Request Preview (NL→Request) */}
+      {nlRequest.generatedRequest && (
+        <NLRequestPreview
+          request={nlRequest.generatedRequest}
+          onAccept={nlRequest.acceptRequest}
+          onDiscard={nlRequest.discardRequest}
+        />
+      )}
+
+      {/* AI Test Builder Chat Drawer */}
+      <TestBuilderChat />
+
+      {/* AI Request Optimizer Panel */}
+      <RequestOptimizer 
+        isOpen={optimizer.isPanelOpen} 
+        onClose={optimizer.closePanel} 
+      />
+
+      {/* AI Fuzz Test Runner */}
+      <FuzzTestRunner
+        isOpen={showFuzzPanel}
+        method={activeTab.method}
+        url={activeTab.url}
+        headers={Object.fromEntries(
+          activeTab.headers.filter((h) => h.enabled && h.key).map((h) => [h.key, h.value])
+        )}
+        body={activeTab.body?.content ?? null}
+        onClose={() => setShowFuzzPanel(false)}
+      />
     </div>
   );
 };

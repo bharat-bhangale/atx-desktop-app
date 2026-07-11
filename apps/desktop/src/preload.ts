@@ -1,85 +1,85 @@
 /**
- * Electron Preload Script.
- *
- * Runs in a sandboxed context with access to both the DOM (renderer)
- * and a restricted set of Electron APIs. Uses contextBridge to safely
- * expose the atxDesktop API to the renderer without enabling nodeIntegration.
+ * Electron Preload Script — the secure bridge between the main process and the renderer.
  *
  * Security model:
- *   - contextIsolation: true  (renderer JS cannot touch Node globals)
- *   - nodeIntegration: false  (renderer cannot require() node modules)
- *   - Only whitelisted IPC channels are forwarded
+ *   - nodeIntegration: false  (renderer cannot access Node.js APIs directly)
+ *   - contextIsolation: true  (renderer and preload run in separate contexts)
+ *   - contextBridge          (only the explicitly listed APIs are exposed)
  *
- * The exposed API matches the AtxDesktopApi interface in:
- *   apps/web/src/types/desktop.ts
- *   apps/desktop/src/shared/desktop-api.types.ts
+ * The renderer accesses these via window.atxDesktop (see apps/web/src/types/desktop.ts).
+ *
+ * IPC pattern:
+ *   invoke channels → ipcRenderer.invoke() — renderer calls main, awaits a response
+ *   event channels  → ipcRenderer.on()     — main pushes events to the renderer
+ *
+ * IMPORTANT: Every listener added here MUST be cleaned up. We return an unsubscribe
+ * function for every event subscription to prevent memory leaks in React's useEffect.
  */
 
 import { contextBridge, ipcRenderer } from 'electron';
-import {
-  IPC_GET_RUNTIME_INFO,
-  IPC_GET_API_BASE_URL,
-  IPC_SHOW_OPEN_DIALOG,
-  IPC_SHOW_SAVE_DIALOG,
-  IPC_SERVER_STATUS,
-  IPC_SERVER_READY,
-  IPC_MENU_COMMAND,
-  IPC_UPDATE_AVAILABLE,
-} from './shared/ipc-channels';
-
+import { IPC } from '../shared/ipc-schemas';
 import type {
-  DesktopRuntimeInfo,
-  DesktopApiBaseUrl,
-  DesktopServerStatus,
-  DesktopServerReadyPayload,
-} from './shared/desktop-api.types';
+  RuntimeInfo,
+  ApiBaseUrl,
+  OpenDialogResult,
+  SaveDialogResult,
+  ServerStatus,
+  ServerReadyPayload,
+  MenuCommand,
+} from '../shared/ipc-schemas';
+import type { AtxDesktopApi } from '../shared/desktop-api.types';
 
-// ===== Helper: safe push-subscription factory =====
+// ===== Type-safe helper for one-time event subscriptions =====
 
-/**
- * Creates an IPC listener that returns an unsubscribe function.
- * Prevents listener leaks when components unmount.
- */
-function onPush<T>(
-  channel: string,
-  callback: (payload: T) => void,
-): () => void {
-  const handler = (_event: Electron.IpcRendererEvent, payload: T) =>
+function onceEvent<T>(channel: string, callback: (payload: T) => void): () => void {
+  const listener = (_event: Electron.IpcRendererEvent, payload: T) => {
     callback(payload);
-  ipcRenderer.on(channel, handler);
-  return () => ipcRenderer.removeListener(channel, handler);
+  };
+  ipcRenderer.once(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
 }
 
-// ===== Expose the bridge =====
+function onEvent<T>(channel: string, callback: (payload: T) => void): () => void {
+  const listener = (_event: Electron.IpcRendererEvent, payload: T) => {
+    callback(payload);
+  };
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
 
-contextBridge.exposeInMainWorld('atxDesktop', {
-  // ===== Queries (renderer → main, awaitable) =====
+// ===== Bridge implementation =====
 
-  getRuntimeInfo: (): Promise<DesktopRuntimeInfo> =>
-    ipcRenderer.invoke(IPC_GET_RUNTIME_INFO),
+const desktopApi: AtxDesktopApi = {
+  // ── Invoke: runtime info ──────────────────────────────────────────────
+  getRuntimeInfo: (): Promise<RuntimeInfo> =>
+    ipcRenderer.invoke(IPC.GET_RUNTIME_INFO) as Promise<RuntimeInfo>,
 
-  getApiBaseUrl: (): Promise<DesktopApiBaseUrl> =>
-    ipcRenderer.invoke(IPC_GET_API_BASE_URL),
+  // ── Invoke: API base URL ──────────────────────────────────────────────
+  getApiBaseUrl: (): Promise<ApiBaseUrl> =>
+    ipcRenderer.invoke(IPC.GET_API_BASE_URL) as Promise<ApiBaseUrl>,
 
-  // ===== Native dialogs =====
+  // ── Invoke: native file dialogs ───────────────────────────────────────
+  showOpenDialog: (options): Promise<OpenDialogResult> =>
+    ipcRenderer.invoke(IPC.SHOW_OPEN_DIALOG, options) as Promise<OpenDialogResult>,
 
-  showOpenDialog: (options?: unknown) =>
-    ipcRenderer.invoke(IPC_SHOW_OPEN_DIALOG, options),
+  showSaveDialog: (options): Promise<SaveDialogResult> =>
+    ipcRenderer.invoke(IPC.SHOW_SAVE_DIALOG, options) as Promise<SaveDialogResult>,
 
-  showSaveDialog: (options?: unknown) =>
-    ipcRenderer.invoke(IPC_SHOW_SAVE_DIALOG, options),
+  // ── Events: server lifecycle ──────────────────────────────────────────
+  onServerStatus: (callback: (status: ServerStatus) => void): (() => void) =>
+    onEvent<ServerStatus>(IPC.SERVER_STATUS, callback),
 
-  // ===== Push subscriptions (main → renderer) =====
+  onServerReady: (callback: (payload: ServerReadyPayload) => void): (() => void) =>
+    onceEvent<ServerReadyPayload>(IPC.SERVER_READY, callback),
 
-  onServerStatus: (callback: (status: DesktopServerStatus) => void) =>
-    onPush<DesktopServerStatus>(IPC_SERVER_STATUS, callback),
+  // ── Events: menu commands ─────────────────────────────────────────────
+  onMenuCommand: (callback: (command: MenuCommand) => void): (() => void) =>
+    onEvent<MenuCommand>(IPC.MENU_COMMAND, callback),
 
-  onServerReady: (callback: (payload: DesktopServerReadyPayload) => void) =>
-    onPush<DesktopServerReadyPayload>(IPC_SERVER_READY, callback),
+  // ── Events: auto-updater ─────────────────────────────────────────────
+  onUpdateAvailable: (callback: (version: string) => void): (() => void) =>
+    onEvent<string>(IPC.UPDATE_AVAILABLE, callback),
+};
 
-  onMenuCommand: (callback: (command: string) => void) =>
-    onPush<string>(IPC_MENU_COMMAND, callback),
-
-  onUpdateAvailable: (callback: (version: string) => void) =>
-    onPush<string>(IPC_UPDATE_AVAILABLE, callback),
-});
+// ===== Expose to renderer =====
+contextBridge.exposeInMainWorld('atxDesktop', desktopApi);

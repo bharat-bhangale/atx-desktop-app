@@ -2,6 +2,18 @@
   "name": "@atx/api",
   "version": "1.0.0",
   "private": true,
+  "main": "./dist/server.js",
+  "types": "./dist/server.d.ts",
+  "exports": {
+    "./server": {
+      "require": "./dist/server.js",
+      "types": "./dist/server.d.ts"
+    },
+    ".": {
+      "require": "./dist/server.js",
+      "types": "./dist/server.d.ts"
+    }
+  },
   "scripts": {
     "dev": "nodemon",
     "build": "tsc",

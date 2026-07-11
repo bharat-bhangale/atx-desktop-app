@@ -14,7 +14,7 @@ interface SettingsState {
   deleteSecret: (id: string) => Promise<void>;
 }
 
-export const useSettingsStore = create<SettingsState>((set: (partial: Partial<SettingsState> | ((state: SettingsState) => Partial<SettingsState>)) => void, get: () => SettingsState) => ({
+export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: {},
   secrets: [],
   isLoading: false,
@@ -66,7 +66,7 @@ export const useSettingsStore = create<SettingsState>((set: (partial: Partial<Se
     try {
       await SettingsService.deleteSecret(id);
       const { secrets } = get();
-      set({ secrets: secrets.filter((s: SecretReference) => s.id !== id) });
+      set({ secrets: secrets.filter((s) => s.id !== id) });
     } catch (error: any) {
       set({ error: error.message || 'Failed to delete secret' });
       throw error;

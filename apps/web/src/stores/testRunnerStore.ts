@@ -1,4 +1,4 @@
-import { create, type StateCreator } from 'zustand';
+import { create } from 'zustand';
 import { executeTests, type TestResult, type TestRunResponse } from '@/services/testRunner.service';
 import { useRequestStore } from './requestStore';
 
@@ -40,7 +40,7 @@ interface TestRunnerStore {
 
 // ===== Store =====
 
-const storeCreator: StateCreator<TestRunnerStore> = (set, get) => ({
+export const useTestRunnerStore = create<TestRunnerStore>((set, get) => ({
   scripts: {},
   preRequestScripts: {},
   results: {},
@@ -51,7 +51,7 @@ const storeCreator: StateCreator<TestRunnerStore> = (set, get) => ({
   lastResponseHash: {},
 
   setScript: (tabId, script) => {
-    set((state: TestRunnerStore) => ({
+    set((state) => ({
       scripts: { ...state.scripts, [tabId]: script },
     }));
   },
@@ -61,7 +61,7 @@ const storeCreator: StateCreator<TestRunnerStore> = (set, get) => ({
   },
 
   setPreRequestScript: (tabId, script) => {
-    set((state: TestRunnerStore) => ({
+    set((state) => ({
       preRequestScripts: { ...state.preRequestScripts, [tabId]: script },
     }));
   },
@@ -78,7 +78,7 @@ const storeCreator: StateCreator<TestRunnerStore> = (set, get) => ({
     const tab = requestStore.tabs.find((t) => t.id === tabId);
     if (!tab?.response) return;
 
-    set((state: TestRunnerStore) => ({
+    set((state) => ({
       isRunning: { ...state.isRunning, [tabId]: true },
       aiGeneratedTabs: { ...state.aiGeneratedTabs, [tabId]: false },
     }));
@@ -102,12 +102,12 @@ const storeCreator: StateCreator<TestRunnerStore> = (set, get) => ({
 
       const result = await executeTests(script, requestCtx, responseCtx);
 
-      set((state: TestRunnerStore) => ({
+      set((state) => ({
         results: { ...state.results, [tabId]: result },
         isRunning: { ...state.isRunning, [tabId]: false },
       }));
     } catch {
-      set((state: TestRunnerStore) => ({
+      set((state) => ({
         results: {
           ...state.results,
           [tabId]: {
@@ -124,12 +124,12 @@ const storeCreator: StateCreator<TestRunnerStore> = (set, get) => ({
     }
   },
 
-  runAITests: async (tabId: string, aiScript: string) => {
+  runAITests: async (tabId, aiScript) => {
     const requestStore = useRequestStore.getState();
-    const tab = requestStore.tabs.find((t: { id: string }) => t.id === tabId);
+    const tab = requestStore.tabs.find((t) => t.id === tabId);
     if (!tab?.response) return;
 
-    set((state: TestRunnerStore) => ({
+    set((state) => ({
       isRunning: { ...state.isRunning, [tabId]: true },
       aiGeneratedTabs: { ...state.aiGeneratedTabs, [tabId]: true },
     }));
@@ -174,12 +174,12 @@ const storeCreator: StateCreator<TestRunnerStore> = (set, get) => ({
         error: manualResults?.error || aiResults.error,
       };
 
-      set((state: TestRunnerStore) => ({
+      set((state) => ({
         results: { ...state.results, [tabId]: mergedResults },
         isRunning: { ...state.isRunning, [tabId]: false },
       }));
     } catch {
-      set((state: TestRunnerStore) => ({
+      set((state) => ({
         results: {
           ...state.results,
           [tabId]: {
@@ -196,43 +196,41 @@ const storeCreator: StateCreator<TestRunnerStore> = (set, get) => ({
     }
   },
 
-  clearResults: (tabId: string) => {
-    set((state: TestRunnerStore) => ({
+  clearResults: (tabId) => {
+    set((state) => ({
       results: { ...state.results, [tabId]: null },
       aiGeneratedTabs: { ...state.aiGeneratedTabs, [tabId]: false },
     }));
   },
 
-  setAutoTestEnabled: (enabled: boolean) => {
+  setAutoTestEnabled: (enabled) => {
     set({ autoTestEnabled: enabled });
   },
 
-  setResults: (tabId: string, results: TestRunResponse) => {
-    set((state: TestRunnerStore) => ({
+  setResults: (tabId, results) => {
+    set((state) => ({
       results: { ...state.results, [tabId]: results },
     }));
   },
 
-  setAIGenerating: (tabId: string, generating: boolean) => {
-    set((state: TestRunnerStore) => ({
+  setAIGenerating: (tabId, generating) => {
+    set((state) => ({
       isAIGenerating: { ...state.isAIGenerating, [tabId]: generating },
     }));
   },
 
-  setAIGenerated: (tabId: string, isAI: boolean) => {
-    set((state: TestRunnerStore) => ({
+  setAIGenerated: (tabId, isAI) => {
+    set((state) => ({
       aiGeneratedTabs: { ...state.aiGeneratedTabs, [tabId]: isAI },
     }));
   },
 
-  setLastResponseHash: (tabId: string, hash: string) => {
-    set((state: TestRunnerStore) => ({
+  setLastResponseHash: (tabId, hash) => {
+    set((state) => ({
       lastResponseHash: { ...state.lastResponseHash, [tabId]: hash },
     }));
   },
-});
-
-export const useTestRunnerStore = create<TestRunnerStore>(storeCreator);
+}));
 
 // Re-export types for convenience
 export type { TestResult, TestRunResponse };
